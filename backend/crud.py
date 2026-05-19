@@ -16,6 +16,7 @@ def save_guest_answer(db: Session, payload: schemas.GuestAnswerCreate):
 
     item = models.GuestAnswer(
         session_id=payload.session_id,
+        user_email=payload.user_email,
         remembered_artists=json.dumps(payload.remembered_artists, ensure_ascii=False),
         preferred_genre=payload.preferred_genre,
         interested_date=payload.interested_date,
