@@ -1,16 +1,11 @@
 import asyncio
 import json
-from functools import lru_cache
+import math
 
 from sqlalchemy.orm import Session
-from sentence_transformers import SentenceTransformer, util
 
 from . import crud, proxy
-
-
-@lru_cache(maxsize=1)
-def get_model():
-    return SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
+from .hf_service import get_embedding, cosine_similarity
 
 
 def build_user_profile(guest, remembered: list[str]) -> str:
@@ -63,10 +58,8 @@ def get_recommendations_for_session(db: Session, session_id: str):
 
     async def fetch_all():
         tasks = [proxy.fetch_events_from_ticketmaster(guest.favorite_artist_or_band)]
-
         for artist in remembered[:2]:
             tasks.append(proxy.fetch_events_from_ticketmaster(artist))
-
         return await asyncio.gather(*tasks, return_exceptions=True)
 
     try:
@@ -99,22 +92,16 @@ def get_recommendations_for_session(db: Session, session_id: str):
         scored_events.append({**event, "rule_score": rule_score})
 
     try:
-        model = get_model()
-
         profile_text = build_user_profile(guest, remembered)
-        event_texts = [build_event_text(event) for event in scored_events]
-
-        profile_embedding = model.encode(profile_text, convert_to_tensor=True)
-        event_embeddings = model.encode(event_texts, convert_to_tensor=True)
-
-        similarities = util.cos_sim(profile_embedding, event_embeddings)[0]
+        profile_vec = get_embedding(profile_text)
 
         enriched = []
-        for idx, event in enumerate(scored_events):
-            semantic_score = float(similarities[idx])
+        for event in scored_events:
+            event_text = build_event_text(event)
+            event_vec = get_embedding(event_text)
+            semantic_score = cosine_similarity(profile_vec, event_vec)
             semantic_score = max(0.0, min(1.0, semantic_score))
             rule_norm = min(event["rule_score"] / 70.0, 1.0)
-
             final_score = int(round((semantic_score * 0.75 + rule_norm * 0.25) * 100))
 
             enriched.append({
@@ -140,6 +127,5 @@ def get_recommendations_for_session(db: Session, session_id: str):
                 "url": event.get("url"),
                 "score": event["rule_score"]
             })
-
         fallback.sort(key=lambda x: x["score"], reverse=True)
         return fallback[:10]
