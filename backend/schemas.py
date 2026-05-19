@@ -7,6 +7,7 @@ from .provinces import validate_province
 
 class GuestAnswerCreate(BaseModel):
     session_id: str = Field(min_length=1, max_length=100)
+    user_email: str | None = Field(default=None, max_length=255)
     remembered_artists: list[str] = Field(min_length=4, max_length=4)
     preferred_genre: str = Field(min_length=1, max_length=120)
     interested_date: date
@@ -56,6 +57,7 @@ class GuestAnswerCreate(BaseModel):
 class GuestAnswerRead(BaseModel):
     id: int
     session_id: str
+    user_email: str | None = None
     remembered_artists: str
     preferred_genre: str
     interested_date: date
