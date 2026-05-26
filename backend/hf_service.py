@@ -4,7 +4,7 @@ import httpx
 
 HF_API_URL = os.getenv(
     "HF_API_URL",
-    "https://router.huggingface.co/hf-inference/models/sentence-transformers/all-MiniLM-L6-v2/pipeline/feature-extraction"
+    "https://router.huggingface.co/hf-inference/models/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2/pipeline/feature-extraction"
 )
 HF_TOKEN = os.getenv("HF_TOKEN")
 

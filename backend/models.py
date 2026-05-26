@@ -1,4 +1,5 @@
-from sqlalchemy import Column, Integer, String, Float, ForeignKey, Date, Text
+from datetime import datetime, date
+from sqlalchemy import Column, Integer, String, Float, ForeignKey, Date, Text, DateTime
 from sqlalchemy.orm import relationship
 
 from .database import Base
@@ -46,6 +47,7 @@ class Event(Base):
     longitude = Column(Float, nullable=True)
     date = Column(Date, index=True, nullable=False)
     event_type = Column(String(20), index=True, nullable=False)
+    embedding = Column(Text, nullable=True)
 
     artist = relationship("Artist", back_populates="events")
 
@@ -72,3 +74,13 @@ class User(Base):
     password = Column(String(255), nullable=False)
     answers = relationship("GuestAnswer", back_populates="user")
     favorites = relationship("Favorite", back_populates="user")
+
+
+class Score(Base):
+    __tablename__ = "scores"
+
+    user_id = Column(String, primary_key=True, unique=True, nullable=False)
+    username = Column(String, nullable=False)
+    score = Column(Integer, nullable=False)
+    level = Column(Integer, default=1)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

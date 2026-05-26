@@ -1,19 +1,11 @@
-from datetime import date
 import json
-from functools import lru_cache
-
-from sentence_transformers import SentenceTransformer
+from datetime import date
 
 from .database import Base, SessionLocal, engine
 from .models import Artist, Event
-
+from .hf_service import get_embedding
 
 Base.metadata.create_all(bind=engine)
-
-
-@lru_cache(maxsize=1)
-def get_model():
-    return SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")
 
 
 def build_event_text(event: Event) -> str:
@@ -98,10 +90,8 @@ def seed():
             ),
         ]
 
-        model = get_model()
-
         for event in events:
-            embedding = model.encode(build_event_text(event)).tolist()
+            embedding = get_embedding(build_event_text(event))
             event.embedding = json.dumps(embedding)
 
         db.add_all(events)

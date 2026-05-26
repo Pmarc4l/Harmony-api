@@ -3,6 +3,7 @@ import json
 from sqlalchemy.orm import Session
 
 from . import models, schemas
+from .security import hash_password
 
 
 def save_guest_answer(db: Session, payload: schemas.GuestAnswerCreate):
@@ -67,7 +68,7 @@ def create_user(db: Session, name: str, surname: str, email: str, password: str)
         name=name,
         surname=surname,
         email=email,
-        password=password
+        password=hash_password(password)
     )
     db.add(user)
     db.commit()

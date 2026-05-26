@@ -1,14 +1,16 @@
-from fastapi import FastAPI, Depends, HTTPException
+from fastapi import FastAPI, Depends, HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
 from sqlalchemy.exc import IntegrityError, SQLAlchemyError
 from sqlalchemy.orm import Session
 
 from . import auth, crud, schemas, services
 from .database import Base, engine, get_db
-
+from .log_helper import log_info, log_exception
+from .security import verify_password, hash_password
+from .leaderboard import router as leaderboard_router
 
 Base.metadata.create_all(bind=engine)
 
@@ -21,6 +23,8 @@ app.add_middleware(
     allow_methods=["*"],
     allow_headers=["*"],
 )
+
+app.include_router(leaderboard_router)
 
 security = HTTPBearer()
 
@@ -37,6 +41,15 @@ async def validation_exception_handler(request, exc):
     return JSONResponse(
         status_code=422,
         content={"detail": "Errori di validazione.", "errors": errors}
+    )
+
+
+@app.exception_handler(Exception)
+async def generic_exception_handler(request: Request, exc: Exception):
+    log_exception(f"Errore imprevisto: {str(exc)}")
+    return JSONResponse(
+        status_code=500,
+        content={"detail": "Errore interno del server."}
     )
 
 
@@ -131,11 +144,47 @@ def get_my_favorites(
     return crud.get_favorites(db, current_email)
 
 
+@app.delete("/favorites/{favorite_id}", status_code=204)
+def delete_favorite(
+    favorite_id: int,
+    current_email: str = Depends(get_current_user_email),
+    db: Session = Depends(get_db)
+):
+    fav = db.query(crud.models.Favorite).filter(
+        crud.models.Favorite.id == favorite_id,
+        crud.models.Favorite.user_email == current_email
+    ).first()
+    if not fav:
+        raise HTTPException(status_code=404, detail="Preferito non trovato.")
+    db.delete(fav)
+    db.commit()
+    return Response(status_code=204)
+
+
+@app.put("/profile")
+def update_profile(
+    payload: schemas.ProfileUpdate,
+    current_email: str = Depends(get_current_user_email),
+    db: Session = Depends(get_db)
+):
+    user = crud.get_user_by_email(db, current_email)
+    if not user:
+        raise HTTPException(status_code=404, detail="Utente non trovato.")
+    if payload.name is not None:
+        user.name = payload.name
+    if payload.surname is not None:
+        user.surname = payload.surname
+    if payload.password is not None:
+        user.password = hash_password(payload.password)
+    db.commit()
+    return {"message": "Profilo aggiornato con successo."}
+
+
 @app.post("/register", response_model=schemas.UserRead)
 def register(payload: schemas.UserCreate, db: Session = Depends(get_db)):
     existing = crud.get_user_by_email(db, payload.email)
     if existing:
-        raise HTTPException(status_code=409, detail="Email already registered.")
+        raise HTTPException(status_code=409, detail="Email già registrata.")
     return crud.create_user(
         db,
         payload.name,
@@ -148,10 +197,8 @@ def register(payload: schemas.UserCreate, db: Session = Depends(get_db)):
 @app.post("/login", response_model=schemas.LoginResponse)
 def login(payload: schemas.UserLogin, db: Session = Depends(get_db)):
     user = crud.get_user_by_email(db, payload.email)
-
-    if not user or user.password != payload.password:
-        raise HTTPException(status_code=401, detail="Invalid email or password.")
-
+    if not user or not verify_password(payload.password, user.password):
+        raise HTTPException(status_code=401, detail="Email o password non validi.")
     token = auth.create_user_token(user.id, user.email)
     return {
         "access_token": token,
@@ -159,3 +206,15 @@ def login(payload: schemas.UserLogin, db: Session = Depends(get_db)):
         "email": user.email,
         "name": user.name
     }
+
+
+@app.post("/api/game/discount")
+def generate_game_discount():
+    return {
+        "discount_code": "EVENTS-TOP-2026",
+        "discount_percentage": 20,
+        "message": "Complimenti! Hai sconfitto i disturbatori."
+    }
+
+
+log_info("Applicazione avviata")

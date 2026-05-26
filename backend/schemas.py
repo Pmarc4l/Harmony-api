@@ -118,6 +118,12 @@ class UserRead(BaseModel):
     model_config = {"from_attributes": True}
 
 
+class ProfileUpdate(BaseModel):
+    name: str | None = None
+    surname: str | None = None
+    password: str | None = None
+
+
 class TokenResponse(BaseModel):
     access_token: str
     token_type: str = "bearer"

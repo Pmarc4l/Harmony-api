@@ -1,11 +1,11 @@
 import asyncio
 import json
-import math
 
 from sqlalchemy.orm import Session
 
 from . import crud, proxy
 from .hf_service import get_embedding, cosine_similarity
+from .log_helper import log_error
 
 
 def build_user_profile(guest, remembered: list[str]) -> str:
@@ -70,6 +70,7 @@ def get_recommendations_for_session(db: Session, session_id: str):
         raw_events_list = loop.run_until_complete(fetch_all())
         loop.close()
     except Exception:
+        log_error("Errore nel recupero eventi da Ticketmaster")
         raw_events_list = []
 
     all_events = []
@@ -117,6 +118,7 @@ def get_recommendations_for_session(db: Session, session_id: str):
         return enriched[:10]
 
     except Exception:
+        log_error("Errore nel calcolo embedding")
         fallback = []
         for event in scored_events:
             fallback.append({
